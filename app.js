@@ -652,12 +652,16 @@ function fulfillCheckout(sessionId, stripe, firebase, env) {
 
     const eventRegRef = db.ref(`event-registrations/${eventid}/${userid}`);
     const eventRef = db.ref(`events/${eventid}`);
+    const userRef = db.ref(`users/${userid}`);
+    const codesRef = db.ref('codes');
 
     return Promise.all([
       fetchRef(eventRegRef),
       fetchRef(eventRef),
+      fetchRef(userRef),
       fetchPromotionsStatus(firebase, eventid, userid),
-    ]).then(([registration, eventInfo, promotions]) => {
+      fetchRef(codesRef),
+    ]).then(([registration, eventInfo, user, promotions, codes]) => {
       //discountCode
       const applyDiscountCode = get(registration, "cart.applyDiscountCode");
       if (!!applyDiscountCode && !get(registration, "order.discountCode")) {
