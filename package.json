@@ -4,19 +4,20 @@
   "description": "AWS API implemented with Lambda for custom server(less) functionality for jmr-register application",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test"
   },
   "author": "solsberg",
   "license": "ISC",
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1007.0",
+    "@aws-sdk/client-s3": "^3.1007.0",
     "@aws-sdk/lib-dynamodb": "^3.1007.0",
-    "aws-sdk": "^2.1692.0",
-    "claudia-api-builder": "^4.1.2",
     "firebase-admin": "^13.0.2",
     "lodash": "^4.17.21",
     "moment": "^2.30.1",
-    "request": "^2.88.2",
     "stripe": "^17.5.0"
+  },
+  "devDependencies": {
+    "claudia-api-builder": "^4.1.2"
   }
 }

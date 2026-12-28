@@ -22,4 +22,8 @@ Download from
 
 to  
 config/firebaseAccountConfig-<*env_name*>.json  
-*(make sure to add to .gitignore)*  
+*(make sure to add to .gitignore)*
+
+### Tests
+
+    yarn test
