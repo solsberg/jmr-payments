@@ -579,7 +579,7 @@ api.post("checkout", (request) => {
         quantity: 1,
       })),
       mode: 'payment',
-      customer_email: user.email.toLowerCase(),
+      customer_email: getContactEmail(user).toLowerCase(),
       client_reference_id: `${request.body.eventid}:${request.body.userid}`,
       metadata: {
         eventid: request.body.eventid,
@@ -1769,12 +1769,14 @@ function registerInMailchimp(firebase, uid, eventInfo, env) {
   const db = firebase.database();
   const userRef = db.ref('users').child(uid);
   let memberHash;
+  let contactEmail;
 
   //fetch user
   return fetchRef(userRef)
   .then(user => {
     //calc memberHash
-    memberHash = crypto.createHash('md5').update(user.email.toLowerCase()).digest("hex");
+    contactEmail = getContactEmail(user).toLowerCase();
+    memberHash = crypto.createHash('md5').update(contactEmail).digest("hex");
 
     //try update member
     return new Promise((resolve, reject) => {
@@ -1812,7 +1814,7 @@ function registerInMailchimp(firebase, uid, eventInfo, env) {
           url: env.mailchimp_list_url + '/members?skip_merge_validation=true',
           json: true,
           body: {
-            email_address: user.email,
+            email_address: contactEmail,
             email_type: 'html',
             status: 'subscribed',
             merge_fields: {
@@ -1855,7 +1857,7 @@ function unregisterInMailchimp(firebase, uid, eventInfo, env) {
   return fetchRef(userRef)
   .then(user => {
     //calc memberHash
-    memberHash = crypto.createHash('md5').update(user.email.toLowerCase()).digest("hex");
+    memberHash = crypto.createHash('md5').update(getContactEmail(user).toLowerCase()).digest("hex");
 
     //try update member
     return new Promise((resolve, reject) => {
@@ -1921,6 +1923,10 @@ function validateDiscountCode(code, eventInfo, user, codes) {
     };
   }
 }
+
+function getContactEmail(user) {
+ return get(user, "profile.contact_email") || user.email;
+};
 
 function log() {
   if (process.env.NODE_ENV !== 'production') {
