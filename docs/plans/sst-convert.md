@@ -1,6 +1,6 @@
 # Plan: convert jmr-payments from Claudia.js to SST
 
-Status: Phase 1 code complete on branch `sst-phase-1`, not yet deployed (2026-12-28)
+Status: Phase 1 on the Claudia dev stage; Phase 2 deployed to the SST dev stage, Phase 3 testing in progress (2026-12-28)
 
 ## Why
 
@@ -13,15 +13,15 @@ Keep the endpoint logic, replace Claudia's builder with a small router in this r
 | Now | With SST |
 |---|---|
 | API Gateway REST API with dev/prod stages | `ApiGatewayV2` with one `$default` route, separate dev/prod stacks |
-| Stage variables | `sst.Secret` for secrets, `environment` for other settings |
+| Stage variables | `sst.Secret` for every setting, mapped in `src/settings.json` |
 | Firebase key files in the deployed package | One secret per stage |
 | `claudia-api-builder` | `src/router.js` in this repo |
 | Claudia-managed Lambda | Node 26 Lambda managed by SST |
 
 ## Open questions
 
-- [ ] Which AWS profile and account ID belong to JMR?
-- [ ] Does the API already have a custom domain, and where is `menschwork.org` DNS hosted?
+- [x] Which AWS profile and account ID belong to JMR? The `claudia` profile, account 475581943575.
+- [ ] Should the new API have a custom domain, and where is `menschwork.org` DNS hosted? The registration frontend calls the raw API Gateway URL today.
 - [ ] What are the live Lambda settings? They have not been inspected yet (see Phase 0).
 
 None of these block Phase 1.
@@ -56,7 +56,7 @@ This phase can ship through the existing Claudia setup. Keep that deployment on 
 
 Remaining before Phase 2:
 
-- [ ] Deploy to the Claudia dev stage and run the Phase 3 checks there.
+- [x] Deploy to the Claudia dev stage and run the Phase 3 checks there.
 - [ ] Deploy to prod through Claudia.
 
 Claudia ignores `yarn.lock`: a normal deploy resolves the latest matching packages, which now include `@firebase/*` versions that require Node 24.12 or later. The tests still pass with those on Node 20, but to deploy the locked versions instead, do a clean `yarn install --frozen-lockfile --production` and deploy with `--use-local-dependencies`.
@@ -65,71 +65,49 @@ The live Lambda must be on Node 20 or later, which the AWS SDK requires.
 
 ## Phase 2: Add SST
 
-Sketch only; not yet tested:
+The code is in place: `sst.config.ts`, `src/lambda.js` (entry point) and `src/settings.json` (setting names). The config typechecks, and the function has been bundled with SST's build settings and run locally on Node 24 and 26. The dev stage is deployed at `https://f7xc0jgl56.execute-api.us-east-1.amazonaws.com`.
 
-```ts
-export default $config({
-  app(input) {
-    const prod = input?.stage === "prod";
-    return {
-      name: "jmr-payments",
-      home: "aws",
-      removal: prod ? "retain" : "remove",
-      protect: prod,
-      providers: { aws: { region: "us-east-1", profile: "<jmr-profile>" } },
-    };
-  },
-  async run() {
-    const prod = $app.stage === "prod";
-    const secrets = [
-      new sst.Secret("StripeSecretApiKey"),
-      new sst.Secret("FirebaseServiceAccount"),
-      // ...one per remaining secret
-    ];
-    const api = new sst.aws.ApiGatewayV2("Api", {
-      cors: {
-        allowOrigins: [prod ? "https://register.menschwork.org" : "*"],
-        maxAge: "300 seconds",
-      },
-      // domain: "<api domain>",
-    });
-    api.route("$default", {
-      handler: "src/lambda.handler",
-      runtime: "nodejs26.x" as any, // not in SST's types as of v4.17.2
-      nodejs: { esbuild: { target: "es2024" } },
-      timeout: "29 seconds",
-      link: secrets,
-      environment: {
-        LAMBDA_VERSION: prod ? "prod" : "dev",
-        NODE_ENV: prod ? "production" : "development",
-      },
-      copyFiles: [{ from: "templates" }, { from: "data" }],
-      // permissions: existing token table and backup bucket ARNs
-    });
-    return { url: api.url };
-  },
-});
+- [x] Pin the SST version and an AWS profile.
+- [x] Map the settings to `request.env` in one place. All of them are secrets, so no values are kept in the repo.
+- [x] Reference the existing table and bucket by ARN only, with access limited to what the code uses.
+- [x] Keep the current CORS headers, by leaving CORS to the app's router rather than API Gateway.
+- [x] Confirm that `firebase-admin` bundles cleanly.
+- [x] Confirm the AWS profile and account.
+- [x] Set the dev secrets, then deploy dev.
+- [x] Add a Stripe test webhook for the new URL, set its signing secret, and redeploy.
+
+### Deploying dev
+
+`sst.config.ts` uses the `claudia` AWS profile, and only allows account 475581943575. If yours has another name, set `JMR_AWS_PROFILE`. The first command below shows which account it belongs to; **check that before going further**. The first SST command that connects to AWS also creates SST's own state bucket in that account.
+
+```sh
+export JMR_AWS_PROFILE=claudia
+aws sts get-caller-identity --profile $JMR_AWS_PROFILE
+
+# Copy the settings from the Claudia stage
+umask 077
+aws apigateway get-stage --rest-api-id jm43540w46 --stage-name dev \
+  --region us-east-1 --profile $JMR_AWS_PROFILE | node scripts/stage-settings.js > /tmp/jmr-dev.env
+yarn sst secret load /tmp/jmr-dev.env --stage dev
+rm /tmp/jmr-dev.env
+yarn sst secret set FirebaseServiceAccount --stage dev < config/firebaseAccountConfig-dev.json
+
+yarn sst diff --stage dev
+yarn sst deploy --stage dev
 ```
 
-- [ ] Pin the SST version, and restrict the AWS provider to the JMR account ID if the provider accepts that setting.
-- [ ] Map secrets and environment settings to the current `request.env` names in one place, by assigning them to `api.env` before exporting `api.proxyRouter` as the handler. Names in use:
-  - `lambdaVersion`
-  - `stripe_secret_api_key`, `stripe_payments_webhook_secret`
-  - `jmr_registration_stripe_product_id`, `menschwork_donation_stripe_product_id`
-  - `firebase_database_url`
-  - `firebase_service_account` (new: the key file's JSON; without it, the app reads `config/`)
-  - `mailgun_api_key`, `mailgun_base_url`
-  - `mailchimp_api_key`, `mailchimp_list_url`
-  - `wordpress_api_token`
-  - `admin_override_to_address`
-- [ ] Reference the existing table (`jmr-payments-token-cache`) and bucket (`jmr-payments-backup`) by ARN only, so SST can't replace or delete them. Grant only the access the code uses.
-- [ ] Check whether the frontend relies on `Access-Control-Allow-Credentials: true`, which Claudia currently sends.
-- [ ] If `firebase-admin` doesn't bundle cleanly, add it to `nodejs.install`.
-- [ ] Make the git-ignored `data/` files available wherever deploys run.
+- The script reports any setting that has no stage variable. `firebase_service_account` is expected, and `admin_override_to_address` is optional. The deploy fails if any other secret is missing.
+- After loading, compare `yarn sst secret list --stage dev` with the stage variables, in case a value contains characters the file format treats specially.
+- The new URL needs its own Stripe test webhook endpoint. Set its signing secret as `StripePaymentsWebhookSecret` and deploy again, or signature checks will fail.
+- Always pass `--stage`. Without it, SST uses a personal stage named after your user.
+- Deploys need the git-ignored `data/` files to be present.
 
 ### Node version
 
-Target Node 26, which matches the updated `.nvmrc`. Lambda supports `nodejs26.x`, with deprecation scheduled for April 30, 2029. SST v4.17.2 doesn't list it, but its source shows no check that rejects it. This has not been proven with a deployment, so verify it on dev. The test suite passes on Node 26, which needed newer `jwa` versions in `yarn.lock` (1.4.2 and 2.0.2): older ones fail to load there and take `firebase-admin` down with them. If it fails, use `nodejs24.x`, which SST supports officially, and drop the type cast and `target` override.
+Node 26, which matches `.nvmrc`. Lambda has deprecation scheduled for April 30, 2029. The dev stage runs on it.
+
+- SST v4.17.2 doesn't list `nodejs26.x`, and its default AWS provider (7.20.0) rejects it, so `sst.config.ts` pins provider 7.58.0. Once SST supports it, drop that pin, the type cast and the `target` override.
+- The app needs the `jwa` versions in `yarn.lock` (1.4.2 and 2.0.2). Older ones fail to load on Node 26 and take `firebase-admin` down with them.
 
 ## Phase 3: Test on dev
 
@@ -139,7 +117,7 @@ Target Node 26, which matches the updated `.nvmrc`. Lambda supports `nodejs26.x`
 - [ ] Discount codes, external payments and cancellation
 - [ ] Email templates, and Mailchimp for both new and existing members
 - [ ] `/init` backup
-- [ ] CORS from a browser
+- [ ] CORS from a browser (the headers already match the Claudia dev stage)
 
 ## Phase 4: Production cutover
 

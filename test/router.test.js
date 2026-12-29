@@ -71,6 +71,10 @@ const cases = {
 for (const [name, event] of Object.entries(cases)) {
   test(`matches claudia-api-builder: ${name}`, async () => {
     const expected = await callClaudia(event);
+    if (expected.headers['Access-Control-Max-Age']) {
+      // Claudia returns this as a number, which is the same once sent
+      expected.headers['Access-Control-Max-Age'] = String(expected.headers['Access-Control-Max-Age']);
+    }
     assert.deepEqual(await defineApi(new ApiRouter()).proxyRouter(event), expected);
   });
 }

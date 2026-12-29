@@ -18,6 +18,7 @@
     "stripe": "^17.5.0"
   },
   "devDependencies": {
-    "claudia-api-builder": "^4.1.2"
+    "claudia-api-builder": "^4.1.2",
+    "sst": "4.17.2"
   }
 }

@@ -1,0 +1,14 @@
+{
+  "stripe_secret_api_key": "StripeSecretApiKey",
+  "stripe_payments_webhook_secret": "StripePaymentsWebhookSecret",
+  "jmr_registration_stripe_product_id": "JmrRegistrationStripeProductId",
+  "menschwork_donation_stripe_product_id": "MenschworkDonationStripeProductId",
+  "firebase_database_url": "FirebaseDatabaseUrl",
+  "firebase_service_account": "FirebaseServiceAccount",
+  "mailgun_api_key": "MailgunApiKey",
+  "mailgun_base_url": "MailgunBaseUrl",
+  "mailchimp_api_key": "MailchimpApiKey",
+  "mailchimp_list_url": "MailchimpListUrl",
+  "wordpress_api_token": "WordpressApiToken",
+  "admin_override_to_address": "AdminOverrideToAddress"
+}

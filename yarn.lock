@@ -99,6 +99,20 @@
     "@smithy/util-waiter" "^4.2.12"
     tslib "^2.6.2"
 
+"@aws-sdk/client-lambda@^3.943.0":
+  version "3.1198.0"
+  resolved "https://registry.yarnpkg.com/@aws-sdk/client-lambda/-/client-lambda-3.1198.0.tgz#40d3caae3398b81d25cd2571afeeec9c5dade4ce"
+  integrity sha512-RrvRySLqnKuOsBw+Bp2IL/ZibN1g6sn6HkAn9PRBFOd0A7YWNSxJX2GvX0HbDzm3g3y7WBhzGOaFx02ZnlT1Lg==
+  dependencies:
+    "@aws-sdk/core" "^3.982.3"
+    "@aws-sdk/credential-provider-node" "^3.973.3"
+    "@aws-sdk/types" "^3.975.3"
+    "@smithy/core" "^3.44.0"
+    "@smithy/fetch-http-handler" "^5.8.1"
+    "@smithy/node-http-handler" "^4.14.2"
+    "@smithy/types" "^4.22.0"
+    tslib "^2.6.2"
+
 "@aws-sdk/client-s3@^3.1007.0":
   version "3.1198.0"
   resolved "https://registry.yarnpkg.com/@aws-sdk/client-s3/-/client-s3-3.1198.0.tgz#41061f83b5a11289f515929dbc1c65d0afabfcd5"
@@ -658,6 +672,13 @@
   dependencies:
     "@smithy/types" "^4.22.0"
     tslib "^2.6.2"
+
+"@aws/durable-execution-sdk-js@1.0.2":
+  version "1.0.2"
+  resolved "https://registry.yarnpkg.com/@aws/durable-execution-sdk-js/-/durable-execution-sdk-js-1.0.2.tgz#07ab296715968c91b8416ee2d9fcc31abae65465"
+  integrity sha512-KIYBVqV9gArkWdPEDYOjJqLlO+NecmCXOXadNBlOspJTmqztwuiyb6aZc468bYWSGuL4Me/gyTIK97ubkwFNCw==
+  dependencies:
+    "@aws-sdk/client-lambda" "^3.943.0"
 
 "@aws/lambda-invoke-store@^0.2.2":
   version "0.2.3"
@@ -1502,6 +1523,11 @@ asynckit@^0.4.0:
   resolved "https://registry.yarnpkg.com/asynckit/-/asynckit-0.4.0.tgz#c79ed97f7f34cb8f2ba1bc9790bcc366474b4b79"
   integrity sha512-Oei9OH4tRh0YqU3GxhX79dM/mwVgvbZJaSNaRk+bshkj0S5cfHcgYakreBjrHwatXKbz+IoIdYLxrKim2MjW0Q==
 
+aws4fetch@1.0.18:
+  version "1.0.18"
+  resolved "https://registry.yarnpkg.com/aws4fetch/-/aws4fetch-1.0.18.tgz#417079ed66383cdd5875e04e9a1ff460917f3896"
+  integrity sha512-3Cf+YaUl07p24MoQ46rFwulAmiyCwH2+1zw1ZyPAX5OtJ34Hh185DwB8y/qRLb6cYYYtSFJ9pthyLc0MD4e8sQ==
+
 base64-js@^1.3.0:
   version "1.5.1"
   resolved "https://registry.yarnpkg.com/base64-js/-/base64-js-1.5.1.tgz#1b1b440160a5bf7ad40b650f095963481903930a"
@@ -1876,7 +1902,12 @@ is-stream@^2.0.0:
   resolved "https://registry.yarnpkg.com/is-stream/-/is-stream-2.0.1.tgz#fac1e3d53b97ad5a9d0ae9cef2389f5810a5c077"
   integrity sha512-hFoiJiTl63nn+kstHGBtewWSKnQLpyb155KHheA1l39uvtO9nWIop1p3udqPcUd/xbF1VLMO4n7OI6p7RbngDg==
 
-jose@^4.14.6:
+jose@5.2.3:
+  version "5.2.3"
+  resolved "https://registry.yarnpkg.com/jose/-/jose-5.2.3.tgz#071c87f9fe720cff741a403c8080b69bfe13164a"
+  integrity sha512-KUXdbctm1uHVL8BYhnyHkgp3zDX5KW8ZhAKVFEfUbU2P8Alpzjb+48hHvjOdQIyPshoblhzsuqOwEEAbtHVirA==
+
+jose@^4.14.6, jose@^4.15.4:
   version "4.15.9"
   resolved "https://registry.yarnpkg.com/jose/-/jose-4.15.9.tgz#9b68eda29e9a0614c042fa29387196c7dd800100"
   integrity sha512-1vUQX+IdDMVPj4k8kOxgUqlcK518yluMuGZwqlr44FS1ppZB/5GWh4rZG89erpOBOJjU/OBsnCVFfapsRz6nEA==
@@ -2010,7 +2041,7 @@ long@^5.0.0:
   resolved "https://registry.yarnpkg.com/long/-/long-5.2.3.tgz#a3ba97f3877cf1d778eccbcb048525ebb77499e1"
   integrity sha512-lcHwpNoggQTObv5apGNCTdJrO69eHOZMi4BNC+rTLER8iHAqGrUVeLh/irVIM7zTw2bOXA8T6uNPeujwOLg/2Q==
 
-lru-cache@6.0.0:
+lru-cache@6.0.0, lru-cache@^6.0.0:
   version "6.0.0"
   resolved "https://registry.yarnpkg.com/lru-cache/-/lru-cache-6.0.0.tgz#6d6fe6570ebd96aaf90fcad1dafa3b2566db3a94"
   integrity sha512-Jo6dJ04CmSjuznwJSS3pUeWmd/H0ffTlkXXgwZi+eq1UCmqQwCh+eLsYOYCwY991i2Fah4h1BEMCx4qThGbsiA==
@@ -2076,6 +2107,11 @@ node-forge@^1.3.1:
   resolved "https://registry.yarnpkg.com/node-forge/-/node-forge-1.3.1.tgz#be8da2af243b2417d5f646a770663a92b7e9ded3"
   integrity sha512-dPEtOeMvF9VMcYV/1Wb8CPoVAXtp6MKMlcbAt4ddqmGqUJ6fQZFXkNZNkNlfevtNkGtaSoXf/vNNNSvgrdXwtA==
 
+object-hash@^2.2.0:
+  version "2.2.0"
+  resolved "https://registry.yarnpkg.com/object-hash/-/object-hash-2.2.0.tgz#5ad518581eefc443bd763472b8ff2e9c2c0d54a5"
+  integrity sha512-gScRMn0bS5fH+IuwyIFgnh9zBdo4DV+6GhygmWM9HyNJSgS0hScp1f5vjtm7oIIOiT9trXrShAkLFSc2IqKNgw==
+
 object-hash@^3.0.0:
   version "3.0.0"
   resolved "https://registry.yarnpkg.com/object-hash/-/object-hash-3.0.0.tgz#73f97f753e7baffc0e2cc9d6e079079744ac82e9"
@@ -2091,12 +2127,27 @@ obliterator@^1.6.1:
   resolved "https://registry.yarnpkg.com/obliterator/-/obliterator-1.6.1.tgz#dea03e8ab821f6c4d96a299e17aef6a3af994ef3"
   integrity sha512-9WXswnqINnnhOG/5SLimUlzuU1hFJUc8zkwyD59Sd+dPOMf05PmnYG/d6Q7HZ+KmgkZJa1PxRso6QdM3sTNHig==
 
+oidc-token-hash@^5.0.3:
+  version "5.2.0"
+  resolved "https://registry.yarnpkg.com/oidc-token-hash/-/oidc-token-hash-5.2.0.tgz#be8a8885c7e2478d21a674e15afa31f1bcc4a61f"
+  integrity sha512-6gj2m8cJZ+iSW8bm0FXdGF0YhIQbKrfP4yWTNzxc31U6MOjfEmB1rHvlYvxI1B7t7BCi1F2vYTT6YhtQRG4hxw==
+
 once@^1.4.0:
   version "1.4.0"
   resolved "https://registry.yarnpkg.com/once/-/once-1.4.0.tgz#583b1aa775961d4b113ac17d9c50baef9dd76bd1"
   integrity sha512-lNaJgI+2Q5URQBkccEKHTQOPaXdUxnZZElQTZY0MFUAuaEqe1E+Nyvgdz/aIyNi6Z9MzO5dv1H8n58/GELp3+w==
   dependencies:
     wrappy "1"
+
+openid-client@5.6.4:
+  version "5.6.4"
+  resolved "https://registry.yarnpkg.com/openid-client/-/openid-client-5.6.4.tgz#b2c25e6d5338ba3ce00e04341bb286798a196177"
+  integrity sha512-T1h3B10BRPKfcObdBklX639tVz+xh34O7GjofqrqiAQdm7eHsQ00ih18x6wuJ/E6FxdtS2u3FmUGPDeEcMwzNA==
+  dependencies:
+    jose "^4.15.4"
+    lru-cache "^6.0.0"
+    object-hash "^2.2.0"
+    oidc-token-hash "^5.0.3"
 
 p-limit@^3.0.1:
   version "3.1.0"
@@ -2219,6 +2270,65 @@ side-channel@^1.0.6:
     side-channel-list "^1.0.0"
     side-channel-map "^1.0.1"
     side-channel-weakmap "^1.0.2"
+
+sst-darwin-arm64@4.17.2:
+  version "4.17.2"
+  resolved "https://registry.yarnpkg.com/sst-darwin-arm64/-/sst-darwin-arm64-4.17.2.tgz#3d857cf6d5f27bf4d0f2921e37f7130e5ef77cde"
+  integrity sha512-b0VnDsLEu0IfliBC4o5psGayj8H3Xy2Gy+3CrPsxRRdZCVq8rwEMJurMK2iinq80u6iEsISyJgbg7/PPgk4WMQ==
+
+sst-darwin-x64@4.17.2:
+  version "4.17.2"
+  resolved "https://registry.yarnpkg.com/sst-darwin-x64/-/sst-darwin-x64-4.17.2.tgz#8cfbb56154e97856f30e70b1b6cb6d1a55f8e147"
+  integrity sha512-Zywxje6eng7H187O6x48cViT2VBhZLLctXURxnA1UqbNnUVZ29UWRzyarWx3FLTBbS4wjTophTBOrfBNwHYzGw==
+
+sst-linux-arm64@4.17.2:
+  version "4.17.2"
+  resolved "https://registry.yarnpkg.com/sst-linux-arm64/-/sst-linux-arm64-4.17.2.tgz#97c4494167436219eb8b01ef8a1f28d0ada8557c"
+  integrity sha512-KIZi+br/j51Y5mvJp0eOajuh8uB1XYbZbqlK6P4DjDcDOgBf0QBTE1nyaHtQGnIpHzzq2Uxy9n5yV5SVqQGYzA==
+
+sst-linux-x64@4.17.2:
+  version "4.17.2"
+  resolved "https://registry.yarnpkg.com/sst-linux-x64/-/sst-linux-x64-4.17.2.tgz#f660e24efe67bf6defacf72f24d1afe556a59954"
+  integrity sha512-4SlWmfMJLaD1j8jlDPxYpoRiopTJyY57wdNAurVa3afhl1hKYeKukH440HvNxv7JgF6m698QQ0T+4t89KD7osQ==
+
+sst-linux-x86@4.17.2:
+  version "4.17.2"
+  resolved "https://registry.yarnpkg.com/sst-linux-x86/-/sst-linux-x86-4.17.2.tgz#6270fdb8395310704dd31629004be8e312563c78"
+  integrity sha512-NvEiRaoy6+fuGSSDfC2Uh6HNdR42x9DPtcXckc0UUwcGKK2GjfnjsH471UuW3Z4wleU1Kmr9Scrr2BZRyPZZ3Q==
+
+sst-win32-arm64@4.17.2:
+  version "4.17.2"
+  resolved "https://registry.yarnpkg.com/sst-win32-arm64/-/sst-win32-arm64-4.17.2.tgz#38116711d9101510c57d7292fb5ec8f0eae0f5a0"
+  integrity sha512-/2R0BMREFEYO/oWzrY09akdHcvnT2PNQqFAbhKHwLjcv1NacDrB7Tv8fm2PkqaOot8ndlX5jQnB15fpIVVX6+w==
+
+sst-win32-x64@4.17.2:
+  version "4.17.2"
+  resolved "https://registry.yarnpkg.com/sst-win32-x64/-/sst-win32-x64-4.17.2.tgz#45a24eae19db18df3308985cfde70e7cb08528b5"
+  integrity sha512-uGFNzNX4pnR9qyg8pjTKfyOQGKqDOk6qxGUfdWvQDzjB5H61YZcxphFfun25M4EhXgC1gJYvMdTm59FktSVMVQ==
+
+sst-win32-x86@4.17.2:
+  version "4.17.2"
+  resolved "https://registry.yarnpkg.com/sst-win32-x86/-/sst-win32-x86-4.17.2.tgz#d12148133dcf497e5b895f066b1bc76883645f93"
+  integrity sha512-lPjQUe9VmtIv1TETHaOIB2YhDx9DBIkNZMO/KeSJmHcDU5ytwv8nzyQBws5kNu8OSjIpCPEbLrPil7uO2y9iXA==
+
+sst@4.17.2:
+  version "4.17.2"
+  resolved "https://registry.yarnpkg.com/sst/-/sst-4.17.2.tgz#5a4cd9074243df3c4ae2305f164427f0415e3f90"
+  integrity sha512-r62HyE6KMpmeIXx1pDPehE9pZMLWKL79WLa9+qWgljPkzqX6+Kayiro9JlrIqlJ8eBUzgil09qmx7ZZw90e5gA==
+  dependencies:
+    "@aws/durable-execution-sdk-js" "1.0.2"
+    aws4fetch "1.0.18"
+    jose "5.2.3"
+    openid-client "5.6.4"
+  optionalDependencies:
+    sst-darwin-arm64 "4.17.2"
+    sst-darwin-x64 "4.17.2"
+    sst-linux-arm64 "4.17.2"
+    sst-linux-x64 "4.17.2"
+    sst-linux-x86 "4.17.2"
+    sst-win32-arm64 "4.17.2"
+    sst-win32-x64 "4.17.2"
+    sst-win32-x86 "4.17.2"
 
 stream-events@^1.0.5:
   version "1.0.5"

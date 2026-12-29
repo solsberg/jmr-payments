@@ -117,7 +117,7 @@ class ApiRouter {
       'Access-Control-Allow-Headers': DEFAULT_CORS_HEADERS,
       'Access-Control-Allow-Methods': methods.sort().concat('OPTIONS').join(','),
       'Access-Control-Allow-Credentials': 'true',
-      'Access-Control-Max-Age': this.maxAge || '0'
+      'Access-Control-Max-Age': String(this.maxAge || 0)
     };
   }
 }
