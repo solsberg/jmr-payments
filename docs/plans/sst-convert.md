@@ -111,13 +111,13 @@ Node 26, which matches `.nvmrc`. Lambda has deprecation scheduled for April 30, 
 
 ## Phase 3: Test on dev
 
-- [ ] Login, WordPress `/authenticate` and `/fetchToken`
-- [ ] Checkout, with a signed Stripe test webhook
-- [ ] The same webhook delivered twice records one payment
-- [ ] Discount codes, external payments and cancellation
-- [ ] Email templates, and Mailchimp for both new and existing members
-- [ ] `/init` backup
-- [ ] CORS from a browser (the headers already match the Claudia dev stage)
+- [x] Login, WordPress `/authenticate` and `/fetchToken`
+- [x] Checkout, with a signed Stripe test webhook
+- [x] The same webhook delivered twice records one payment
+- [x] Discount codes, external payments and cancellation
+- [x] Email templates, and Mailchimp for both new and existing members
+- [x] `/init` backup
+- [x] CORS from a browser (the headers already match the Claudia dev stage)
 
 ## Phase 4: Production cutover
 
