@@ -1,23 +1,23 @@
-const ApiBuilder = require('claudia-api-builder'),
-      stripeApi = require('stripe'),
+const stripeApi = require('stripe'),
       firebaseAdmin = require('firebase-admin'),
-      requestApi = require('request'),
-      AWS = require('aws-sdk'),
+      { S3Client, HeadObjectCommand, PutObjectCommand } = require('@aws-sdk/client-s3'),
       { DynamoDBClient } = require("@aws-sdk/client-dynamodb"),
       { DynamoDBDocumentClient, PutCommand, GetCommand, DeleteCommand } = require("@aws-sdk/lib-dynamodb"),
       moment = require('moment'),
-      fs = require('fs'),
       get = require('lodash/get'),
       has = require('lodash/has'),
       pick = require('lodash/pick'),
-      crypto = require('crypto');
+      crypto = require('crypto'),
+      ApiRouter = require('./src/router'),
+      { readText, readJson } = require('./src/files'),
+      { sendJson, postForm } = require('./src/http'),
+      { buildCheckoutPayment } = require('./src/checkout-payment');
 
-AWS.config.update({region: 'us-east-1'});
-
-const api = new ApiBuilder();
+const api = new ApiRouter();
 module.exports = api;
 let firebaseAppCache = {};
 
+const s3Client = new S3Client({ region: 'us-east-1' });
 const dynamoDBClient = new DynamoDBClient({ region: 'us-east-1' });
 const dynamoDBDocClient = DynamoDBDocumentClient.from(dynamoDBClient);
 
@@ -115,59 +115,23 @@ function sendTemplateEmail(template, params, env) {
     subject: params.subject || DEFAULT_SUBJECT
   };
 
-  return new Promise((resolve, reject) => {
-    Promise.all([
-      new Promise((resolve, reject) => {
-        fs.readFile('templates/' + template + '.txt', 'utf8', function(err, contents) {
-          if (err) {
-            reject(err);
-          } else {
-            resolve(contents);
-          }
-        });
-      }),
-      new Promise((resolve, reject) => {
-        fs.readFile('templates/' + template + '.html', 'utf8', function(err, contents) {
-          if (err) {
-            resolve();  //ignore errors
-          } else {
-            resolve(contents);
-          }
-        });
-      })
-    ])
-    .then(([textContent, htmlContent]) => {
-      let substitutions = params.substitutions || [];
-      formData.text = substitutions
-        .reduce((acc, sub) => acc.replace(new RegExp(sub.pattern, 'g'), sub.value), textContent);
-      if (!!htmlContent) {
-        formData.html = substitutions
-          .reduce((acc, sub) => acc.replace(new RegExp(sub.pattern, 'g'), sub.value), htmlContent);
-      }
-      if (env.lambdaVersion !== 'prod') {
-        formData.subject = '[TEST] ' + formData.subject;
-        formData.text = '*** THIS IS SENT FROM THE TEST ENVIRONMENT ***\n\n' + formData.text;
-      }
-      requestApi.post({
-        url: env.mailgun_base_url + '/messages',
-        formData: formData,
-        auth: {
-          user: 'api',
-          pass: env.mailgun_api_key
-        }
-      }, function optionalCallback(err, httpResponse, body) {
-        if (err) {
-          log("Error received from mailgun", err);
-          reject(err);
-        } else {
-          log('Email sent successfully');
-          resolve();
-        }
-      });
-    })
-    .catch(err => {
-      reject(err);
-    });
+  return Promise.all([
+    readText('templates/' + template + '.txt'),
+    readText('templates/' + template + '.html').catch(() => undefined)  //html version is optional
+  ])
+  .then(([textContent, htmlContent]) => {
+    let substitutions = params.substitutions || [];
+    formData.text = substitutions
+      .reduce((acc, sub) => acc.replace(new RegExp(sub.pattern, 'g'), sub.value), textContent);
+    if (!!htmlContent) {
+      formData.html = substitutions
+        .reduce((acc, sub) => acc.replace(new RegExp(sub.pattern, 'g'), sub.value), htmlContent);
+    }
+    if (env.lambdaVersion !== 'prod') {
+      formData.subject = '[TEST] ' + formData.subject;
+      formData.text = '*** THIS IS SENT FROM THE TEST ENVIRONMENT ***\n\n' + formData.text;
+    }
+    return sendMailgunMessage(formData, env);
   });
 }
 
@@ -183,7 +147,7 @@ api.get("/importedProfile", (request) => {
   return authenticateRequest(firebase, request.queryString.idToken)
   .then((uid) => firebase.auth().getUser(uid))
   .then((user) => {
-    const importedProfiles = require('data/imported-profiles.json');
+    const importedProfiles = readJson('data/imported-profiles.json');
     if (user.email.toLowerCase() !== email) {
       throw "email in request is not authenticated";
     }
@@ -208,42 +172,26 @@ api.post("/init", (request) => {
     Key: keyName
   };
 
-  const s3 = new AWS.S3();
-
   let serverInfo = {
     timestamp: new Date().getTime()
   };
 
-  return new Promise((resolve, reject) => {
-    s3.headObject(keyParams, (err, data) => {
-      if (err) {
-        if (err.code === 'NotFound') {
-          //only create if key does not yet exist
-          const ref = firebase.database().ref();
-          log("fetching data");
-          ref.once('value')
-          .then((snapshot) => {
-            const data = snapshot.val();
-            const json = JSON.stringify(data);
-            log("storing data");
-            s3.putObject(Object.assign({}, keyParams, {Body: json}), (err) => {
-              if (err) {
-                log("storing data error", err);
-              } else {
-                log("storing data successful");
-              }
-              resolve(serverInfo);
-            });
-          });
-        } else {
-          log("headObject error", err);
-          resolve(serverInfo);
-        }
-      } else {
-        resolve(serverInfo);
-      }
-    });
-  });
+  return s3Client.send(new HeadObjectCommand(keyParams))
+  .catch(err => {
+    if (err.name !== 'NotFound') {
+      throw err;
+    }
+    //only create if key does not yet exist
+    log("fetching data");
+    return fetchRef(firebase.database().ref())
+    .then(data => {
+      log("storing data");
+      return s3Client.send(new PutObjectCommand(Object.assign({}, keyParams, {Body: JSON.stringify(data)})));
+    })
+    .then(() => log("storing data successful"));
+  })
+  .catch(err => log("backup error", err))
+  .then(() => serverInfo);
 });
 
 api.post("/updateOrder", (request) => {
@@ -336,7 +284,7 @@ api.post('/bambam', (request) => {
     fetchRef(usersRef),
     fetchRef(eventRef)
   ])).then(([registrations, users, eventInfo]) => {
-    const importedProfiles = require('data/imported-profiles.json');
+    const importedProfiles = readJson('data/imported-profiles.json');
     const allInviteeEmails = firebaseArrayElements(registrations)
       .reduce((acc, reg) => acc.concat(firebaseArrayElements(reg.bambam_invites || {})), [])
       .map(i => i.email.toLowerCase());
@@ -579,7 +527,7 @@ api.post("checkout", (request) => {
         quantity: 1,
       })),
       mode: 'payment',
-      customer_email: user.email.toLowerCase(),
+      customer_email: getContactEmail(user).toLowerCase(),
       client_reference_id: `${request.body.eventid}:${request.body.userid}`,
       metadata: {
         eventid: request.body.eventid,
@@ -630,12 +578,6 @@ api.post("stripe_payments_webhook", (request) => {
 });
 
 function fulfillCheckout(sessionId, stripe, firebase, env) {
-  // TODO: Make this function safe to run multiple times,
-  // even concurrently, with the same session ID
-
-  // TODO: Make sure fulfillment hasn't already been
-  // peformed for this Checkout Session
-
   // Retrieve the Checkout Session from the API with line_items expanded
   return stripe.checkout.sessions.retrieve(sessionId, {
     expand: ['line_items'],
@@ -652,12 +594,16 @@ function fulfillCheckout(sessionId, stripe, firebase, env) {
 
     const eventRegRef = db.ref(`event-registrations/${eventid}/${userid}`);
     const eventRef = db.ref(`events/${eventid}`);
+    const userRef = db.ref(`users/${userid}`);
+    const codesRef = db.ref('codes');
 
     return Promise.all([
       fetchRef(eventRegRef),
       fetchRef(eventRef),
+      fetchRef(userRef),
       fetchPromotionsStatus(firebase, eventid, userid),
-    ]).then(([registration, eventInfo, promotions]) => {
+      fetchRef(codesRef),
+    ]).then(([registration, eventInfo, user, promotions, codes]) => {
       //discountCode
       const applyDiscountCode = get(registration, "cart.applyDiscountCode");
       if (!!applyDiscountCode && !get(registration, "order.discountCode")) {
@@ -665,7 +611,7 @@ function fulfillCheckout(sessionId, stripe, firebase, env) {
       }
 
       let promises = [
-        recordRegistrationPayment(eventRegRef, checkoutSession, null, registration, promotions)
+        recordRegistrationPayment(eventRegRef, checkoutSession, registration, promotions)
       ];
       if (!get(registration, "order.created_at")) {
         promises.push(registerInMailchimp(firebase, userid, eventInfo, env));
@@ -847,7 +793,9 @@ function initFirebase(request) {
   let app = firebaseAppCache[request.env.lambdaVersion];
   if (!app)
   {
-    const firebaseServiceAccount = require(`config/firebaseAccountConfig-${request.env.lambdaVersion}.json`);
+    const firebaseServiceAccount = request.env.firebase_service_account ?
+      JSON.parse(request.env.firebase_service_account) :
+      readJson(`config/firebaseAccountConfig-${request.env.lambdaVersion}.json`);
     app = firebaseAdmin.initializeApp({
       credential: firebaseAdmin.credential.cert(firebaseServiceAccount),
       databaseURL: request.env.firebase_database_url
@@ -921,7 +869,7 @@ function validateRegistrationState(firebase, eventRef, eventRegRef, userRef, req
   ]).then(([eventInfo, registration, user, promotions, codes]) => {
     log("validateRegistrationState: eventInfo", eventInfo);
     log("validateRegistrationState: registration", registration);
-    log("validateRegistrationState: request", request);
+    log("validateRegistrationState: request", request.body);
     registration = registration || {};
 
     //discountCode
@@ -1157,132 +1105,23 @@ function recordRegistrationPayment_old(eventRegRef, charge, credit, registration
   return Promise.all(promises).then(([transaction, _ignore]) => transaction);
 }
 
-function recordRegistrationPayment(eventRegRef, checkoutSession, credit, registration, promotions, timestamp) {
-  log("recording registration payment in firebase");
-  let order = Object.assign({}, registration.order, registration.cart);
-  let donationToStore = checkoutSession.payment_status === "paid" ? order.donation : null;
-  let promises = [
-    new Promise((resolve, reject) => {      //add payment object
-      let collectionRef;
-      let newTransaction;
-      let existingTransactionKey;
-      let existingTransaction;
-      if (!!checkoutSession) {
-        const existingTransactions = get(registration, "account.payments", {});
-        existingTransactionKey = Object.keys(get(registration, "account.payments", {}))
-          .find(k => existingTransactions[k].checkout_session_id === checkoutSession.id);
-        if (!existingTransactionKey) {
-          newTransaction = {
-            ['status']: checkoutSession.payment_status === "paid" ? "paid" : "pending",
-            ['checkout_session_id']: checkoutSession.id,
-            ['payment_id']: checkoutSession.payment_intent,
-            ['amount']: checkoutSession.amount_total,
-            ['created_at']: timestamp || firebaseAdmin.database.ServerValue.TIMESTAMP
-          };
-          collectionRef = eventRegRef.child('account').child('payments');
-        } else {
-          existingTransaction = existingTransactions[existingTransactionKey];
-        }
-      } else {
-        newTransaction = {
-          ['amount']: credit.amount,
-          ['created_at']: timestamp || firebaseAdmin.database.ServerValue.TIMESTAMP
-        };
-        collectionRef = eventRegRef.child('account').child('credits');
-      }
-      if (newTransaction) {
-        collectionRef.push(newTransaction, err => {
-          if (err) {
-            log("received error from firebase", err);
-            reject(createUserError(generalServerErrorMessage));
-          } else {
-            log("successful write request to firebase");
-            resolve(newTransaction);
-          }
-        });
-      } else {
-        const values = {
-          ['payment_id']: checkoutSession.payment_intent,
-          ['status']: checkoutSession.payment_status === "paid" ? "paid" : "pending",
-          ['amount']: checkoutSession.amount_total
-        };
-        eventRegRef.child('account').child('payments').child(existingTransactionKey).update(values, err => {
-          if (err) {
-            log("received error from firebase", err);
-            reject(createUserError(generalServerErrorMessage));
-          } else {
-            log("successful update request to firebase");
-            //replace created_at with actual server time
-            let transaction = Object.assign({}, existingTransaction, values);
-            resolve(transaction);
-          }
-        });
-      }
-    }),
-    new Promise((resolve, reject) => {      //update order
-      let transactionTime = null;
-      if (!!credit) {
-        transactionTime = get(registration, 'scholarship.created_at');
-      }
-      transactionTime ||= timestamp || firebaseAdmin.database.ServerValue.TIMESTAMP;
-
-      if (!order.created_at) {
-        order.created_at = transactionTime;
-      }
-      if (get(promotions, 'roomUpgrade.available') || (get(registration, 'roomUpgrade.available') &&
-          moment(registration.roomUpgrade.timestamp).add(30, 'minutes').isAfter(moment(timestamp)))) {
-        order.roomUpgrade = true;
-      }
-
-      //discountCode
-      let discountCode = get(promotions, 'discountCode.name');
-      if (!!discountCode && !order.discountCode) {
-        order.discountCode = discountCode;
-      }
-      order.applyDiscountCode = null;
-      if (!!donationToStore) {
-        delete order.donation;
-      }
-
-      let values = {
-        order,
-        cart: null
-      };
-      if (!registration.created_at) {
-        values.created_at = transactionTime;
-      }
-      eventRegRef.update(values, err => {
-        if (err) {
-          log("received error from firebase", err);
-          reject(createUserError(generalServerErrorMessage));
-        } else {
-          log("successful update request to firebase");
-          //replace created_at with actual server time
-          let payment = Object.assign({}, values, {created_at: new Date().getTime()});
-          resolve(payment);
-        }
-      });
-    })
-  ];
-  if (!!donationToStore) {
-    promises.push(new Promise((resolve, reject) => {      //add donation object
-      let transaction = {
-        ['amount']: donationToStore,
-        ['created_at']: timestamp || firebaseAdmin.database.ServerValue.TIMESTAMP
-      };
-      eventRegRef.child('account').child('donations').push(transaction, err => {
-        if (err) {
-          log("received error from firebase", err);
-          reject(createUserError(generalServerErrorMessage));
-        } else {
-          log("successful write request to firebase");
-          resolve(transaction);
-        }
-      });
-    }));
+function recordRegistrationPayment(eventRegRef, checkoutSession, registration, promotions) {
+  const { payment, updates } = buildCheckoutPayment(checkoutSession, registration, promotions,
+    firebaseAdmin.database.ServerValue.TIMESTAMP);
+  if (!updates) {
+    log("checkout session already recorded as paid", checkoutSession.id);
+    return Promise.resolve(payment);
   }
 
-  return Promise.all(promises).then(([transaction, _ignore]) => transaction);
+  log("recording registration payment in firebase");
+  return eventRegRef.update(updates)
+  .then(() => {
+    log("successful update request to firebase");
+    return payment;
+  }, err => {
+    log("received error from firebase", err);
+    throw createUserError(generalServerErrorMessage);
+  });
 }
 
 function recordCheckout(eventRegRef, checkoutSession, registration, promotions) {
@@ -1586,23 +1425,20 @@ function sendAdminEmail(values, env) {
     formData.text = '*** THIS IS SENT FROM THE TEST ENVIRONMENT ***\n\n' + formData.text;
   }
 
-  return new Promise((resolve, reject) => {
-    requestApi.post({
-      url: env.mailgun_base_url + '/messages',
-      formData: formData,
-      auth: {
-        user: 'api',
-        pass: env.mailgun_api_key
-      }
-    }, function optionalCallback(err, httpResponse, body) {
-      if (err) {
-        log("Error received from mailgun", err);
-        reject(err);
-      } else {
-        log('Email sent successfully');
-        resolve();
-      }
-    });
+  return sendMailgunMessage(formData, env);
+}
+
+function sendMailgunMessage(formData, env) {
+  return postForm(env.mailgun_base_url + '/messages', env.mailgun_api_key, formData)
+  .then(({ok, status, body}) => {
+    if (ok) {
+      log('Email sent successfully');
+    } else {
+      log("Error response received from mailgun", {status, body});
+    }
+  }, err => {
+    log("Error received from mailgun", err);
+    throw err;
   });
 }
 
@@ -1741,7 +1577,7 @@ function calculateRoomUpgrade(eventInfo, registrations, users, userid) {
   // check for user blacklist
   let myUser = !!users && users[userid];
   if (myUser && eventInfo.roomUpgrade.applyBlacklist) {
-    const blacklist = require('data/roomUpgrade-blacklist.json');
+    const blacklist = readJson('data/roomUpgrade-blacklist.json');
     if (blacklist.find(email => email.toLowerCase() === myUser.email.toLowerCase())) {
       return {
         available: false
@@ -1762,129 +1598,67 @@ function isRegistered(reg) {
 
 function registerInMailchimp(firebase, uid, eventInfo, env) {
   log("adding new registration to mailchimp");
-  const db = firebase.database();
-  const userRef = db.ref('users').child(uid);
-  let memberHash;
+  const userRef = firebase.database().ref('users').child(uid);
 
-  //fetch user
   return fetchRef(userRef)
   .then(user => {
-    //calc memberHash
-    memberHash = crypto.createHash('md5').update(user.email.toLowerCase()).digest("hex");
+    const contactEmail = getContactEmail(user).toLowerCase();
+    const profile = user.profile || {};
+    const interests = {
+      [eventInfo.mailchimpGroupId]: true
+    };
 
-    //try update member
-    return new Promise((resolve, reject) => {
-      requestApi.patch({
-        url: env.mailchimp_list_url + '/members/' + memberHash,
-        json: true,
-        body: {
-          interests: {
-            [eventInfo.mailchimpGroupId]: true
-          }
+    return updateMailchimpMember(contactEmail, interests, env)
+    .then(response => {
+      if (get(response, "status") !== 404) {
+        return;
+      }
+      return sendMailchimpRequest("create", 'POST', '/members?skip_merge_validation=true', {
+        email_address: contactEmail,
+        email_type: 'html',
+        status: 'subscribed',
+        merge_fields: {
+          FNAME: profile.first_name,
+          LNAME: profile.last_name,
+          ADDRESS_1: profile.address_1,
+          ADDRESS_2: profile.address_2,
+          CITY: profile.city,
+          STATE: profile.state,
+          PHONE: profile.phone
         },
-        auth: {
-          user: 'api',
-          pass: env.mailchimp_api_key
-        }
-      }, function optionalCallback(err, httpResponse, body) {
-        log("mailchimp update", {err, httpResponse, body});
-        if ((err && httpResponse.statusCode == 404) ||
-            (!err && get(body, "status", 0) == 404)) {
-          resolve({status: 'notfound', user});
-        } else if (err) {
-          log("Error received from mailchimp update member call", err);
-        } else {
-          log('Mailchimp update member successful');
-        }
-        resolve();
-      });
+        interests
+      }, env);
     });
-  })
-  .then(rslt => {
-    if (get(rslt, "status") === 'notfound') {
-      let {user} = rslt;
-      return new Promise((resolve, reject) => {
-        requestApi.post({
-          url: env.mailchimp_list_url + '/members?skip_merge_validation=true',
-          json: true,
-          body: {
-            email_address: user.email,
-            email_type: 'html',
-            status: 'subscribed',
-            merge_fields: {
-              FNAME: user.profile.first_name,
-              LNAME: user.profile.last_name,
-              ADDRESS_1: user.profile.address_1,
-              ADDRESS_2: user.profile.address_2,
-              CITY: user.profile.city,
-              STATE: user.profile.state,
-              PHONE: user.profile.phone
-            },
-            interests: {
-              [eventInfo.mailchimpGroupId]: true
-            }
-          },
-          auth: {
-            user: 'api',
-            pass: env.mailchimp_api_key
-          }
-        }, function optionalCallback(err, httpResponse, body) {
-          log("mailchimp create", {err, httpResponse, body});
-          if (err) {
-            log("Error received from mailchimp create member call", err);
-          } else {
-            log('Mailchimp create member successful');
-          }
-          resolve();
-        });
-      });
-    }
   });
 }
 
 function unregisterInMailchimp(firebase, uid, eventInfo, env) {
-  const db = firebase.database();
-  const userRef = db.ref('users').child(uid);
-  let memberHash;
+  const userRef = firebase.database().ref('users').child(uid);
 
-  //fetch user
   return fetchRef(userRef)
-  .then(user => {
-    //calc memberHash
-    memberHash = crypto.createHash('md5').update(user.email.toLowerCase()).digest("hex");
+  .then(user => updateMailchimpMember(getContactEmail(user).toLowerCase(), {
+    [eventInfo.mailchimpGroupId]: false
+  }, env));
+}
 
-    //try update member
-    return new Promise((resolve, reject) => {
-      requestApi.patch({
-        url: env.mailchimp_list_url + '/members/' + memberHash,
-        json: true,
-        body: {
-          interests: {
-            [eventInfo.mailchimpGroupId]: false
-          }
-        },
-        auth: {
-          user: 'api',
-          pass: env.mailchimp_api_key
-        }
-      }, function optionalCallback(err, httpResponse, body) {
-        log("mailchimp update", {err, httpResponse, body});
-        if ((err && httpResponse.statusCode == 404) ||
-            (!err && get(body, "status", 0) == 404)) {
-          resolve({status: 'notfound', user});
-        } else if (err) {
-          log("Error received from mailchimp update member call", err);
-        } else {
-          log('Mailchimp update member successful');
-        }
-        resolve();
-      });
-    });
+function updateMailchimpMember(email, interests, env) {
+  const memberHash = crypto.createHash('md5').update(email).digest("hex");
+  return sendMailchimpRequest("update", 'PATCH', '/members/' + memberHash, {interests}, env);
+}
+
+//mailchimp failures are logged, but don't fail the registration
+function sendMailchimpRequest(action, method, path, payload, env) {
+  return sendJson(method, env.mailchimp_list_url + path, env.mailchimp_api_key, payload)
+  .then(response => {
+    log(`mailchimp ${action} ${response.ok ? 'successful' : 'failed'}`, response);
+    return response;
+  }, err => {
+    log(`Error received from mailchimp ${action} member call`, err);
   });
 }
 
 function isFirstTimer(email) {
-  const importedProfiles = require('data/imported-profiles.json');
+  const importedProfiles = readJson('data/imported-profiles.json');
   return !importedProfiles.hasOwnProperty(email);
 }
 
@@ -1917,6 +1691,10 @@ function validateDiscountCode(code, eventInfo, user, codes) {
     };
   }
 }
+
+function getContactEmail(user) {
+ return get(user, "profile.contact_email") || user.email;
+};
 
 function log() {
   if (process.env.NODE_ENV !== 'production') {

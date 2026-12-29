@@ -22,4 +22,12 @@ Download from
 
 to  
 config/firebaseAccountConfig-<*env_name*>.json  
-*(make sure to add to .gitignore)*  
+*(make sure to add to .gitignore)*
+
+### SST
+
+The API is being moved from Claudia to [SST](https://sst.dev). See the [plan](docs/plans/sst-convert.md), including how to deploy the dev stage.
+
+### Tests
+
+    yarn test
